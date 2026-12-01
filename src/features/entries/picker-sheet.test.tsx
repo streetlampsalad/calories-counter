@@ -26,10 +26,14 @@ vi.mock("next/link", () => ({
 }));
 
 const mealTimesOn = vi.fn();
+const pickSeveralOn = vi.fn();
 vi.mock("@/features/toggles/queries", () => ({
-  useToggle: () => mealTimesOn(),
+  useToggle: (key: string) =>
+    key === "feature-227" ? pickSeveralOn() : mealTimesOn(),
 }));
+vi.mock("@/lib/haptics", () => ({ haptic: vi.fn() }));
 
+import { haptic } from "@/lib/haptics";
 import { FoodPickerSheet } from "./picker-sheet";
 
 const food = (name: string, portion = "1 slice", calories = 100): Food => ({
@@ -46,16 +50,18 @@ const latte = food("Café latte", "250 ml", 120);
 function open(day = "2026-11-03") {
   const onPick = vi.fn();
   const onClose = vi.fn();
+  const onPickSeveral = vi.fn();
   render(
     <FoodPickerSheet
       today="2026-11-03"
       day={day}
       open
       onPick={onPick}
+      onPickSeveral={onPickSeveral}
       onClose={onClose}
     />,
   );
-  return { onPick, onClose };
+  return { onPick, onClose, onPickSeveral };
 }
 
 describe("FoodPickerSheet", () => {
@@ -64,6 +70,7 @@ describe("FoodPickerSheet", () => {
     useFoodUsage.mockReset();
     mealTimesOn.mockReset();
     mealTimesOn.mockReturnValue(false);
+    pickSeveralOn.mockReturnValue(false);
     vi.useRealTimers();
     useFoodUsage.mockReturnValue({ data: [] });
     useFoods.mockReturnValue({
@@ -262,6 +269,7 @@ describe("FoodPickerSheet: reopening", () => {
         day="2026-11-03"
         open
         onPick={onPick}
+        onPickSeveral={vi.fn()}
         onClose={onClose}
       />,
     );
@@ -280,6 +288,7 @@ describe("FoodPickerSheet: reopening", () => {
         day="2026-11-03"
         open={false}
         onPick={onPick}
+        onPickSeveral={vi.fn()}
         onClose={onClose}
       />,
     );
@@ -289,6 +298,7 @@ describe("FoodPickerSheet: reopening", () => {
         day="2026-11-03"
         open
         onPick={onPick}
+        onPickSeveral={vi.fn()}
         onClose={onClose}
       />,
     );
@@ -428,6 +438,7 @@ describe("FoodPickerSheet: most-logged first, and Recent", () => {
         day="2026-11-03"
         open
         onPick={vi.fn()}
+        onPickSeveral={vi.fn()}
         onClose={vi.fn()}
       />,
     );
@@ -554,5 +565,251 @@ describe("FoodPickerSheet: most-logged first, and Recent", () => {
       await pickToast(onPick);
       expect(onPick).toHaveBeenCalledWith(toast, 1, null);
     });
+  });
+});
+
+// Spec 228: pick several Foods and add them in one go, behind Toggle feature-227.
+describe("FoodPickerSheet: picking several Foods", () => {
+  const rice = food("Rice", "100 g", 130);
+  const select = () => screen.getByRole("button", { name: "Select" });
+  const row = (name: RegExp | string) =>
+    within(screen.getByRole("list", { name: "Your foods" })).getByRole(
+      "button",
+      { name },
+    );
+  const addButton = () =>
+    screen.getByRole("button", { name: /^Add \d+ foods?$/ });
+  const cancel = () => screen.getByRole("button", { name: "Cancel selection" });
+
+  async function hold(element: HTMLElement) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.pointer({ keys: "[MouseLeft>]", target: element });
+    await vi.advanceTimersByTimeAsync(600);
+    await user.pointer({ keys: "[/MouseLeft]" });
+    vi.useRealTimers();
+  }
+
+  beforeEach(() => {
+    pickSeveralOn.mockReturnValue(true);
+    vi.mocked(haptic).mockClear();
+    useFoods.mockReturnValue({
+      data: [apple, latte, rice, toast],
+      isPending: false,
+      isError: false,
+    });
+    useFoodUsage.mockReturnValue({
+      data: [
+        { foodId: "Rice", entryCount: 5, lastLoggedAt: "2026-11-02T08:00:00Z" },
+      ],
+    });
+  });
+
+  it("US1.1: holding a Food starts selection with it picked, with the haptic, and opens no Quantity buttons", async () => {
+    open();
+
+    await hold(row(/Apple/));
+
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "true");
+    expect(addButton()).toHaveTextContent("Add 1 food");
+    expect(haptic).toHaveBeenCalledWith("tap");
+    expect(
+      screen.queryByRole("button", { name: "Add 1½" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("US1.2: a Select button at least 44 px high starts selection with nothing picked", async () => {
+    open();
+    expect(select().className).toMatch(/h-1[1-9]|min-h-11|h-12|size-1[1-9]/);
+
+    await userEvent.click(select());
+
+    expect(addButton()).toBeDisabled();
+    expect(addButton()).toHaveTextContent("Add 0 foods");
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("US1.2: no Select button when the User has no Foods", () => {
+    useFoods.mockReturnValue({ data: [], isPending: false, isError: false });
+    open();
+
+    expect(
+      screen.queryByRole("button", { name: "Select" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("US1.3: taps pick and unpick in the list and in Recent, and each shows it is picked", async () => {
+    open();
+    await userEvent.click(select());
+
+    await userEvent.click(row(/Apple/));
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "true");
+    expect(row(/Café latte/)).toHaveAttribute("aria-pressed", "false");
+
+    // Rice is a Recent chip too: picking it there shows it picked in the list.
+    const recent = screen.getByRole("group", { name: "Recent" });
+    await userEvent.click(within(recent).getByRole("button", { name: "Rice" }));
+    expect(row(/Rice/)).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(recent).getByRole("button", { name: "Rice" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(addButton()).toHaveTextContent("Add 2 foods");
+
+    await userEvent.click(row(/Rice/));
+    expect(
+      within(recent).getByRole("button", { name: "Rice" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(addButton()).toHaveTextContent("Add 1 food");
+  });
+
+  it("US1.4: the bar has Cancel selection and Add N foods, at least 44 px high", async () => {
+    open();
+    await userEvent.click(select());
+
+    expect(cancel().className).toMatch(/size-11|h-11|h-12|min-h-11/);
+    expect(addButton().className).toMatch(/h-11|h-12|min-h-11/);
+    expect(addButton()).toBeDisabled();
+    await userEvent.click(row(/Apple/));
+    expect(addButton()).toBeEnabled();
+  });
+
+  it("US1.5: picks stay picked when the search hides them, and still count", async () => {
+    open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search foods" }),
+      "latte",
+    );
+    await userEvent.click(row(/Café latte/));
+    expect(addButton()).toHaveTextContent("Add 2 foods");
+
+    await userEvent.clear(
+      screen.getByRole("searchbox", { name: "Search foods" }),
+    );
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("US1.6: Add N foods passes the picks in picking order with the Meal time, and closes", async () => {
+    mealTimesOn.mockReturnValue(true);
+    const { onPickSeveral, onClose, onPick } = open();
+    await userEvent.click(screen.getByRole("button", { name: "Lunch" }));
+    await userEvent.click(select());
+    await userEvent.click(row(/Sourdough toast/));
+    await userEvent.click(row(/Apple/));
+
+    await userEvent.click(addButton());
+
+    expect(onPickSeveral).toHaveBeenCalledTimes(1);
+    expect(onPickSeveral).toHaveBeenCalledWith([toast, apple], "lunch");
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("US1.9: Cancel selection ends selection with nothing picked, and the picker stays open", async () => {
+    const { onClose, onPickSeveral } = open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+
+    await userEvent.click(cancel());
+
+    expect(
+      screen.queryByRole("button", { name: /^Add \d+ foods?$/ }),
+    ).not.toBeInTheDocument();
+    expect(row(/Apple/)).toHaveAttribute("aria-expanded", "false");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onPickSeveral).not.toHaveBeenCalled();
+    await userEvent.click(select());
+    expect(addButton()).toBeDisabled();
+  });
+
+  it("US1.9: Android back ends selection and leaves the picker open", async () => {
+    const { onClose } = open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+
+    window.history.back();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /^Add \d+ foods?$/ }),
+      ).not.toBeInTheDocument(),
+    );
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+  });
+
+  it("US1.9: unpicking the last Food keeps selection mode on with Add disabled", async () => {
+    open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+
+    await userEvent.click(row(/Apple/));
+
+    expect(addButton()).toBeDisabled();
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("US1.9: closing the picker adds nothing, hands back the history entry, and it reopens fresh", async () => {
+    const onPickSeveral = vi.fn();
+    const props = {
+      today: "2026-11-03",
+      day: "2026-11-03",
+      onPick: vi.fn(),
+      onPickSeveral,
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(<FoodPickerSheet {...props} open />);
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+    const back = vi.spyOn(window.history, "back");
+
+    rerender(<FoodPickerSheet {...props} open={false} />);
+    expect(back).toHaveBeenCalledTimes(1);
+    rerender(<FoodPickerSheet {...props} open />);
+
+    expect(onPickSeveral).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+    expect(row(/Apple/)).toHaveAttribute("aria-expanded", "false");
+    back.mockRestore();
+  });
+
+  it("US1.10: with the Toggle on but not selecting, a tap still opens the Quantity buttons and logs one Entry", async () => {
+    const { onPick, onPickSeveral } = open();
+
+    await userEvent.click(row(/Apple/));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1½" }));
+
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPickSeveral).not.toHaveBeenCalled();
+  });
+
+  it("US1.3: a Recent chip tapped while selecting picks it and opens no Quantity buttons", async () => {
+    open();
+    await userEvent.click(select());
+
+    const recent = screen.getByRole("group", { name: "Recent" });
+    await userEvent.click(within(recent).getByRole("button", { name: "Rice" }));
+
+    expect(
+      screen.queryByRole("button", { name: "Add 1½" }),
+    ).not.toBeInTheDocument();
+    expect(addButton()).toHaveTextContent("Add 1 food");
+  });
+
+  // useToggle is false while loading, after an error and when off, so one case covers all three.
+  it("US1.10: with the Toggle off, loading or failed the picker is as today", async () => {
+    pickSeveralOn.mockReturnValue(false);
+    open();
+
+    expect(
+      screen.queryByRole("button", { name: "Select" }),
+    ).not.toBeInTheDocument();
+    await hold(row(/Apple/));
+    expect(row(/Apple/)).not.toHaveAttribute("aria-pressed");
+    expect(haptic).not.toHaveBeenCalled();
+    // Letting go of a hold is just a tap today, so it opens the Quantity buttons.
+    expect(screen.getByRole("button", { name: "Add 1½" })).toBeInTheDocument();
   });
 });

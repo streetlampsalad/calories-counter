@@ -18,6 +18,11 @@ import { addedMessage, formatQuantity, removedEntriesMessage } from "./domain";
 import { EditEntrySheet } from "./edit-entry-sheet";
 import { DailyTotal, EntryList } from "./entry-list";
 import type { MealTime } from "./meal-time";
+import {
+  addedFoodsMessage,
+  entriesFromPicks,
+  type Picks,
+} from "./pick-several";
 import { FoodPickerSheet } from "./picker-sheet";
 import {
   useAddEntries,
@@ -199,6 +204,33 @@ function DayView({ urlDay, today }: { urlDay: string; today: string }) {
     });
   }
 
+  // Every picked Food at once, of 1 Portion each, in one save: all show up, or all come back.
+  function logSeveral(picks: Picks, mealTime: MealTime | null) {
+    if (picks.length === 0) return;
+    haptic("tap");
+    const newEntries = entriesFromPicks(picks, day, mealTime, new Date());
+    const added = toast(addedFoodsMessage(newEntries.length, day, today), {
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: () =>
+          removeEntries.mutate(newEntries, {
+            onError: (error) => toast.error(error.message),
+          }),
+      },
+    });
+    const save = () =>
+      addEntries.mutate(newEntries, {
+        onError: (error) => {
+          toast.dismiss(added);
+          toast.error(error.message, {
+            action: { label: "Retry", onClick: save },
+          });
+        },
+      });
+    save();
+  }
+
   return (
     <main
       {...swipe.gestureProps}
@@ -314,6 +346,7 @@ function DayView({ urlDay, today }: { urlDay: string; today: string }) {
         today={today}
         day={day}
         onPick={log}
+        onPickSeveral={logSeveral}
         onClose={() => setPicking(false)}
       />
     </main>

@@ -20,18 +20,18 @@ description: "Tasks for Pick several Foods at once"
 
 ### Tests (write first, see them fail)
 
-- [ ] T001 [P] [US1] Vitest: picked-Foods state (order kept, toggle, kept across search), `entriesFromPicks` (Quantity 1, Day, Meal time, `createdAt` in picking order) and `addedFoodsMessage` (today, tomorrow, a later Day, one food), in `src/features/entries/pick-several.test.ts`
-- [ ] T002 [P] [US1] Testing Library: hold and **Select** start selection, the hold gives the selection haptic, no **Select** with no Foods, taps pick in the list and Recent, picked state to screen readers, the bar's count and disabled state, search keeps picks, ✕ and closing clear (and hand back the history entry), Toggle off/loading/failed is today's picker, in `src/features/entries/picker-sheet.test.tsx`
-- [ ] T003 [P] [US1] Testing Library: **Add N foods** adds all optimistically in one call, the toast and Undo removing all, a failed save rolling all back with Retry, in `src/features/entries/today-screen.test.tsx`
-- [ ] T004 [P] [US1] pgTAP: Toggle `feature-227` exists in Testing, in `supabase/tests/database/toggle-pick-several.test.sql`
-- [ ] T005 [US1] Playwright: hold a Food, tap two more, **Add 3 foods**, see three Entries and the Daily Total, **Undo**, Android back leaving selection with the picker open, and Android back still working after **Add**, in `e2e/pick-several.spec.ts`
+- [x] T001 [P] [US1] Vitest: picked-Foods state (order kept, toggle, kept across search), `entriesFromPicks` (Quantity 1, Day, Meal time, `createdAt` in picking order) and `addedFoodsMessage` (today, tomorrow, a later Day, one food), in `src/features/entries/pick-several.test.ts`
+- [x] T002 [P] [US1] Testing Library: hold and **Select** start selection, the hold gives the selection haptic, no **Select** with no Foods, taps pick in the list and Recent, picked state to screen readers, the bar's count and disabled state, search keeps picks, ✕ and closing clear (and hand back the history entry), Toggle off/loading/failed is today's picker, in `src/features/entries/picker-sheet.test.tsx`
+- [x] T003 [P] [US1] Testing Library: **Add N foods** adds all optimistically in one call, the toast and Undo removing all, a failed save rolling all back with Retry, in `src/features/entries/today-screen.test.tsx`
+- [x] T004 [P] [US1] pgTAP: Toggle `feature-227` exists in Testing, in `supabase/tests/database/toggle-pick-several.test.sql`
+- [x] T005 [US1] Playwright: hold a Food, tap two more, **Add 3 foods**, see three Entries and the Daily Total, **Undo**, Android back leaving selection with the picker open, and Android back still working after **Add**, in `e2e/pick-several.spec.ts`
 
 ### Implementation
 
-- [ ] T006 [US1] Migration `pnpm db:new toggle_pick_several`, then `pnpm db:reset && pnpm db:types`
-- [ ] T007 [US1] `pick-several.ts` (state, `entriesFromPicks`, `addedFoodsMessage`)
-- [ ] T008 [US1] `pick-several-bar.tsx` and selection mode in `picker-sheet.tsx` (hold via `useLongPress`, **Select** button, Android back via one history entry, cleared and handed back when the picker closes, reset on open), gated by `useToggle("feature-227")`; new `onPickSeveral(entries-to-add input)` prop
-- [ ] T009 [US1] `logSeveral()` in `today-screen.tsx` with `useAddEntries`, the toast with Undo through `useRemoveEntries`, and Retry on failure
+- [x] T006 [US1] Migration `pnpm db:new toggle_pick_several`, then `pnpm db:reset && pnpm db:types`
+- [x] T007 [US1] `pick-several.ts` (state, `entriesFromPicks`, `addedFoodsMessage`)
+- [x] T008 [US1] `pick-several-bar.tsx` and selection mode in `picker-sheet.tsx` (hold via `useLongPress`, **Select** button, Android back via one history entry, cleared and handed back when the picker closes, reset on open), gated by `useToggle("feature-227")`; new `onPickSeveral(entries-to-add input)` prop
+- [x] T009 [US1] `logSeveral()` in `today-screen.tsx` with `useAddEntries`, the toast with Undo through `useRemoveEntries`, and Retry on failure
 
 **Checkpoint**: `pnpm validate` passes.
 

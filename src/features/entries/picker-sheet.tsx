@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { SelectionCheck } from "@/components/selection/selection-check";
+import { useLongPress } from "@/components/selection/use-long-press";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -15,10 +17,19 @@ import { FoodSearchBox } from "@/features/foods/food-search-box";
 import { useFoods } from "@/features/foods/queries";
 import type { Food } from "@/features/foods/types";
 import { useToggle } from "@/features/toggles/queries";
+import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { shiftDay } from "./days";
 import { defaultMealTime, type MealTime } from "./meal-time";
 import { MealTimeChips } from "./meal-time-chips";
+import {
+  clearPicks,
+  isPicked,
+  type Picks,
+  startPicks,
+  togglePick,
+} from "./pick-several";
+import { PickSeveralBar } from "./pick-several-bar";
 import { QuantityPicker } from "./quantity-picker";
 import { useFoodUsage } from "./queries";
 import { rankFoodsByUsage, recentFoods, USAGE_WINDOW_DAYS } from "./usage";
@@ -31,8 +42,90 @@ type Props = {
   day: string;
   /** The chosen Food, how many Portions of it, and the Meal time (null when none or Toggle off). */
   onPick: (food: Food, quantity: number, mealTime: MealTime | null) => void;
+  /** Several Foods at once (Toggle feature-227): the picked Foods in picking order, and the Meal time. */
+  onPickSeveral: (picks: Picks, mealTime: MealTime | null) => void;
   onClose: () => void;
 };
+
+type RowProps = {
+  food: Food;
+  expanded: boolean;
+  selecting: boolean;
+  picked: boolean;
+  /** Holding and picking only exist while the Toggle is on. */
+  canSelect: boolean;
+  onOpen: () => void;
+  onPickToggle: () => void;
+  onStart: () => void;
+  onChoose: (quantity: number) => void;
+};
+
+// One Food in the list: a tap opens its Quantity buttons, or while picking several picks it; a
+// hold (Toggle on) starts picking with this Food.
+function FoodRow({
+  food,
+  expanded,
+  selecting,
+  picked,
+  canSelect,
+  onOpen,
+  onPickToggle,
+  onStart,
+  onChoose,
+}: RowProps) {
+  const press = useLongPress({
+    onLongPress: selecting ? onPickToggle : onStart,
+    onPress: selecting ? onPickToggle : onOpen,
+  });
+  const content = (
+    <>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="font-medium">{food.name}</span>
+        <span className="text-muted-foreground text-sm">
+          {formatFoodDetail(food)}
+        </span>
+      </span>
+      {selecting ? <SelectionCheck picked={picked} /> : null}
+    </>
+  );
+  return (
+    <li className="border-b last:border-b-0">
+      {canSelect ? (
+        <button
+          type="button"
+          {...(selecting
+            ? { "aria-pressed": picked }
+            : { "aria-expanded": expanded })}
+          {...press}
+          className={cn(
+            "flex min-h-14 w-full select-none items-center justify-between gap-3 py-3 text-left",
+          )}
+        >
+          {content}
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onOpen}
+          className={cn(
+            "flex min-h-14 w-full flex-col items-start justify-center gap-0.5 py-3 text-left",
+          )}
+        >
+          <span className="font-medium">{food.name}</span>
+          <span className="text-muted-foreground text-sm">
+            {formatFoodDetail(food)}
+          </span>
+        </button>
+      )}
+      {expanded && !selecting ? (
+        <div className="pb-4">
+          <QuantityPicker onChoose={onChoose} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
 
 function Message({ children }: { children: React.ReactNode }) {
   return (
@@ -42,8 +135,16 @@ function Message({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
+export function FoodPickerSheet({
+  open,
+  today,
+  day,
+  onPick,
+  onPickSeveral,
+  onClose,
+}: Props) {
   const mealTimesOn = useToggle("feature-173");
+  const pickSeveralOn = useToggle("feature-227");
   const { data: foods, isPending, isError, refetch } = useFoods();
   const { data: usage } = useFoodUsage(
     shiftDay(today, -USAGE_WINDOW_DAYS),
@@ -54,17 +155,68 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [recentId, setRecentId] = useState<string | null>(null);
   const [mealTime, setMealTime] = useState<MealTime | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [picks, setPicks] = useState<Picks>(clearPicks);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const selecting = pickSeveralOn && picking;
+  const pushed = useRef(false);
+  const leaving = useRef(false);
 
-  // Every time the picker is opened it starts fresh, not on the last search and open Food.
+  // Every time the picker is opened it starts fresh, not on the last search and open Food. It
+  // stays mounted while closed, so closing also ends picking, with nothing picked.
   useEffect(() => {
     if (open) {
       setQuery("");
       setOpenId(null);
       setRecentId(null);
       setMealTime(day === today ? defaultMealTime(new Date()) : null);
+    } else {
+      setPicking(false);
+      setPicks(clearPicks());
     }
   }, [open, day, today]);
+
+  // Declared first, so on unmount it runs before the cleanup below.
+  useEffect(() => {
+    leaving.current = false;
+    return () => {
+      leaving.current = true;
+    };
+  }, []);
+
+  // While picking, the picker owns one history entry, so Android back leaves picking and not the
+  // picker (as spec 014 does for Entries). Ended on screen, it hands the entry back.
+  useEffect(() => {
+    if (!selecting) return;
+    window.history.pushState(null, "", window.location.href);
+    pushed.current = true;
+    const onPop = () => {
+      pushed.current = false;
+      setPicking(false);
+      setPicks(clearPicks());
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (pushed.current && !leaving.current) {
+        pushed.current = false;
+        window.history.back();
+      }
+    };
+  }, [selecting]);
+
+  function startPicking(food?: Food) {
+    haptic("tap");
+    setOpenId(null);
+    setRecentId(null);
+    setPicks(startPicks(food));
+    setPicking(true);
+  }
+
+  function stopPicking() {
+    setPicking(false);
+    setPicks(clearPicks());
+  }
 
   // Most-logged Foods first; while no one is searching, the latest few are one tap away above.
   const ranked = foods ? rankFoodsByUsage(foods, usage ?? []) : undefined;
@@ -74,6 +226,11 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
 
   function pick(food: Food, quantity: number) {
     onPick(food, quantity, mealTimesOn ? mealTime : null);
+    onClose();
+  }
+
+  function addPicked() {
+    onPickSeveral(picks, mealTimesOn ? mealTime : null);
     onClose();
   }
 
@@ -102,14 +259,28 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
           ) : null}
 
           {foods && foods.length > 0 ? (
-            <FoodSearchBox
-              value={query}
-              onChange={(next) => {
-                setQuery(next);
-                setOpenId(null);
-                setRecentId(null);
-              }}
-            />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <FoodSearchBox
+                  value={query}
+                  onChange={(next) => {
+                    setQuery(next);
+                    setOpenId(null);
+                    setRecentId(null);
+                  }}
+                />
+              </div>
+              {pickSeveralOn && !selecting ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 shrink-0 px-4 text-base"
+                  onClick={() => startPicking()}
+                >
+                  Select
+                </Button>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -120,13 +291,19 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
                 </legend>
                 <div className="flex flex-wrap gap-2">
                   {recent.map((food) => {
-                    const selected = recentId === food.id;
+                    const selected = selecting
+                      ? isPicked(picks, food.id)
+                      : recentId === food.id;
                     return (
                       <button
                         key={food.id}
                         type="button"
                         aria-pressed={selected}
                         onClick={() => {
+                          if (selecting) {
+                            setPicks((current) => togglePick(current, food));
+                            return;
+                          }
                           setRecentId(selected ? null : food.id);
                           setOpenId(null);
                         }}
@@ -142,7 +319,7 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
                     );
                   })}
                 </div>
-                {recentChoice ? (
+                {recentChoice && !selecting ? (
                   <div className="pt-3">
                     <QuantityPicker
                       key={recentChoice.id}
@@ -198,39 +375,36 @@ export function FoodPickerSheet({ open, today, day, onPick, onClose }: Props) {
 
             {visible && visible.length > 0 ? (
               <ul aria-label="Your foods">
-                {visible.map((food) => {
-                  const expanded = openId === food.id;
-                  return (
-                    <li key={food.id} className="border-b last:border-b-0">
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        onClick={() => {
-                          setOpenId(expanded ? null : food.id);
-                          setRecentId(null);
-                        }}
-                        className={cn(
-                          "flex min-h-14 w-full flex-col items-start justify-center gap-0.5 py-3 text-left",
-                        )}
-                      >
-                        <span className="font-medium">{food.name}</span>
-                        <span className="text-muted-foreground text-sm">
-                          {formatFoodDetail(food)}
-                        </span>
-                      </button>
-                      {expanded ? (
-                        <div className="pb-4">
-                          <QuantityPicker
-                            onChoose={(quantity) => pick(food, quantity)}
-                          />
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
+                {visible.map((food) => (
+                  <FoodRow
+                    key={food.id}
+                    food={food}
+                    expanded={openId === food.id}
+                    selecting={selecting}
+                    picked={isPicked(picks, food.id)}
+                    canSelect={pickSeveralOn}
+                    onOpen={() => {
+                      setOpenId(openId === food.id ? null : food.id);
+                      setRecentId(null);
+                    }}
+                    onPickToggle={() =>
+                      setPicks((current) => togglePick(current, food))
+                    }
+                    onStart={() => startPicking(food)}
+                    onChoose={(quantity) => pick(food, quantity)}
+                  />
+                ))}
               </ul>
             ) : null}
           </div>
+
+          {selecting ? (
+            <PickSeveralBar
+              count={picks.length}
+              onCancel={stopPicking}
+              onAdd={addPicked}
+            />
+          ) : null}
         </div>
       </SheetContent>
     </Sheet>
