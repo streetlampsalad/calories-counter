@@ -818,7 +818,7 @@ describe("FoodPickerSheet: picking several Foods", () => {
 
     await userEvent.click(row(/Apple/));
 
-    expect(stepper("Apple")).toHaveTextContent("1");
+    expect(stepper("Apple")).toHaveTextContent("1 portion");
     expect(less("Apple").className).toMatch(/size-12|h-12/);
     expect(more("Apple").className).toMatch(/size-12|h-12/);
     expect(stepper("Café latte")).not.toBeInTheDocument();
@@ -872,7 +872,7 @@ describe("FoodPickerSheet: picking several Foods", () => {
     expect(stepper("Apple")).not.toBeInTheDocument();
     await userEvent.click(row(/Apple/));
 
-    expect(stepper("Apple")).toHaveTextContent("1");
+    expect(stepper("Apple")).toHaveTextContent("1 portion");
     expect(stepper("Apple")).not.toHaveTextContent("1½");
   });
 
