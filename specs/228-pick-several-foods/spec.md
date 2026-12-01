@@ -22,7 +22,7 @@ With the Toggle on for them, a User in the picker ("Add to your day") holds a Fo
 
 **Why this priority**: it is the whole request.
 
-**Independent Test**: Testing Library covers selection in the picker and the bulk add; pgTAP covers the Toggle row; Playwright picks three Foods and sees three Entries.
+**Independent Test**: Testing Library covers selection in the picker and adding the Foods together; pgTAP covers the Toggle row; Playwright picks three Foods and sees three Entries.
 
 **Acceptance Scenarios**:
 
@@ -44,7 +44,7 @@ With the Toggle on for them, a User in the picker ("Add to your day") holds a Fo
 
 With the Toggle on and Foods picked, each picked Food in the list shows a small stepper with its Quantity (starting at 1, in the usual half-Portion steps), so the User can add, say, 2 slices of toast and 1 coffee in one go.
 
-**Why this priority**: 1 Portion each covers the common case; changing an amount afterwards already works through the Entry's sheet.
+**Why this priority**: 1 Portion each covers the common case; changing a Quantity afterwards already works through the Entry's sheet.
 
 **Independent Test**: Testing Library on the stepper and the added Quantities; Playwright adds two Foods with different Quantities.
 
@@ -53,7 +53,7 @@ With the Toggle on and Foods picked, each picked Food in the list shows a small 
 1. **Given** selection mode is on, **When** the User picks a Food, **Then** its row in the list shows **Less** and **More** buttons (at least 44 px) around its Quantity, starting at 1, stepping by half a Portion between the app's minimum and maximum Quantity.
 2. **Given** a picked Food's Quantity was changed, **When** the User taps **Add N foods**, **Then** its Entry is added with that Quantity and the others with theirs.
 3. **Given** a picked Food's Quantity was changed, **When** the User unpicks and picks it again, **Then** its Quantity starts at 1 again.
-4. **Given** a Food is picked only through its Recent chip, **When** the search hides its row, **Then** its Quantity is kept and used when adding.
+4. **Given** a picked Food's Quantity was changed, **When** the search hides its row, **Then** its Quantity is kept and used when adding.
 5. **Given** the Toggle is off, **Then** no stepper is shown anywhere.
 
 ### Edge Cases
@@ -88,7 +88,7 @@ With the Toggle on and Foods picked, each picked Food in the list shows a small 
 
 ### Measurable Outcomes
 
-- **SC-001**: Adding three Foods at 1 Portion each takes at most five taps from the open picker (hold, tap, tap, Add), against six or more today.
+- **SC-001**: Adding three Foods at 1 Portion each takes four actions from the open picker (hold, tap, tap, **Add 3 foods**), against eight taps today (a Food and its Quantity, three times, plus two trips back to the picker).
 - **SC-002**: Deploying this spec changes nothing any User sees until the Toggle is on for them.
 - **SC-003**: Daily Totals and summaries are identical whether Entries were added one at a time or together.
 
@@ -135,7 +135,7 @@ Guesses made: each food starts at 1 portion, all picked foods share one meal tim
 |---|---|---|---|
 | Adds a third-party integration, secret, environment variable or dashboard step | No | | |
 | Irreversible: drops or renames a column or table, or rewrites or deletes User data | No | The migration only inserts a Toggle row | |
-| Cannot be proved in CI (real device, real external API, Gemini or Google Health) | No | Testing Library, pgTAP and Playwright cover it; the hold is already proven in Playwright for spec 014 | |
+| Cannot be proved in CI (real device, real external API, Gemini or Google Health) | No | Testing Library, pgTAP and Playwright cover it; a new Playwright journey (`e2e/pick-several.spec.ts`) proves the hold and the add inside the bottom sheet | |
 | Touches sign-in, RLS policies or what one User can see of another | No | Uses the existing Entry insert and its policies unchanged | |
 | Changes the guardrails (CI, deploy, hooks, rulesets, AGENTS.md, constitution, workflow) | No | | |
 | Contradicts an ADR or needs a new one | No | Follows ADR 0001 and 0008; spec 014 listed picker selection as out of scope at the time, which this supersedes | |
