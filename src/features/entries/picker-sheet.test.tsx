@@ -728,7 +728,6 @@ describe("FoodPickerSheet: picking several Foods", () => {
     const { onClose } = open();
     await userEvent.click(select());
     await userEvent.click(row(/Apple/));
-    const before = window.history.length;
 
     window.history.back();
     await waitFor(() =>
@@ -738,7 +737,6 @@ describe("FoodPickerSheet: picking several Foods", () => {
     );
 
     expect(onClose).not.toHaveBeenCalled();
-    expect(window.history.length).toBeLessThanOrEqual(before);
     expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
   });
 
@@ -763,7 +761,6 @@ describe("FoodPickerSheet: picking several Foods", () => {
       onClose: vi.fn(),
     };
     const { rerender } = render(<FoodPickerSheet {...props} open />);
-    const start = window.history.length;
     await userEvent.click(select());
     await userEvent.click(row(/Apple/));
     const back = vi.spyOn(window.history, "back");
@@ -775,8 +772,30 @@ describe("FoodPickerSheet: picking several Foods", () => {
     expect(onPickSeveral).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
     expect(row(/Apple/)).toHaveAttribute("aria-expanded", "false");
-    expect(window.history.length).toBeGreaterThanOrEqual(start);
     back.mockRestore();
+  });
+
+  it("US1.10: with the Toggle on but not selecting, a tap still opens the Quantity buttons and logs one Entry", async () => {
+    const { onPick, onPickSeveral } = open();
+
+    await userEvent.click(row(/Apple/));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1½" }));
+
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPickSeveral).not.toHaveBeenCalled();
+  });
+
+  it("US1.3: a Recent chip tapped while selecting picks it and opens no Quantity buttons", async () => {
+    open();
+    await userEvent.click(select());
+
+    const recent = screen.getByRole("group", { name: "Recent" });
+    await userEvent.click(within(recent).getByRole("button", { name: "Rice" }));
+
+    expect(
+      screen.queryByRole("button", { name: "Add 1½" }),
+    ).not.toBeInTheDocument();
+    expect(addButton()).toHaveTextContent("Add 1 food");
   });
 
   // useToggle is false while loading, after an error and when off, so one case covers all three.

@@ -64,6 +64,10 @@ test("hold a Food, tap two more, add all three, then Undo (US1.1, US1.3, US1.4, 
   await page.goto(`/?day=${DAY}`);
   await page.getByRole("button", { name: "Add", exact: true }).click();
 
+  // Let the sheet finish sliding up, and bring the row into view, before holding it:
+  // hold() presses where the row is at that moment.
+  await food(page, names[0]).click({ trial: true });
+  await food(page, names[0]).scrollIntoViewIfNeeded();
   await hold(page, food(page, names[0]));
   await expect(food(page, names[0])).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Add 1½" })).toHaveCount(0);
