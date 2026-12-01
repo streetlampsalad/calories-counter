@@ -94,6 +94,41 @@ test("hold a Food, tap two more, add all three, then Undo (US1.1, US1.3, US1.4, 
   await expect(total(page)).toContainText("0");
 });
 
+test("set one picked Food to 2 Portions, add, see 2 × and 1 × Entries (US2.1, US2.2)", async ({
+  page,
+}) => {
+  const names = await arrange();
+  await page.goto(`/?day=${DAY}`);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const select = picker(page).getByRole("button", {
+    name: "Select",
+    exact: true,
+  });
+  await select.click();
+  await food(page, names[0]).click();
+  await food(page, names[1]).click();
+
+  const stepper = picker(page).getByRole("group", {
+    name: `Quantity of ${names[1]}`,
+  });
+  const more = stepper.getByRole("button", { name: "More" });
+  expect((await more.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await more.click();
+  await more.click();
+  await expect(stepper).toContainText("2 portions");
+
+  const posted = saved(page, "POST");
+  await picker(page).getByRole("button", { name: "Add 2 foods" }).click();
+  await posted;
+
+  await expect(entries(page)).toHaveCount(2);
+  // The last picked is at the top.
+  await expect(entries(page).first()).toContainText(names[1]);
+  await expect(entries(page).first()).toContainText("2 × 1 piece");
+  await expect(entries(page).last()).toContainText("1 × 1 piece");
+  await expect(total(page)).toContainText("300");
+});
+
 test("Android back leaves selection with the picker open, and still works after Add (US1.2, US1.9)", async ({
   page,
 }) => {

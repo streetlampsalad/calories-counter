@@ -47,14 +47,14 @@ description: "Tasks for Pick several Foods at once"
 
 ### Tests (write first, see them fail)
 
-- [ ] T010 [P] [US2] Vitest: `setQuantity` within limits, re-picking resets to 1, `entriesFromPicks` uses each Quantity, in `src/features/entries/pick-several.test.ts`
-- [ ] T011 [P] [US2] Testing Library: stepper shown on picked rows only, Less/More limits, Quantity kept for a Food hidden by search, each picked Food's Quantity passed to `onPickSeveral`, no stepper with the Toggle off, in `src/features/entries/picker-sheet.test.tsx`
-- [ ] T012 [US2] Playwright: pick two Foods, set one to 2, add, see 2 × and 1 × Entries, in `e2e/pick-several.spec.ts`
+- [x] T010 [P] [US2] Vitest: `setQuantity` within limits, re-picking resets to 1, `entriesFromPicks` uses each Quantity, in `src/features/entries/pick-several.test.ts`
+- [x] T011 [P] [US2] Testing Library: stepper shown on picked rows only, Less/More limits, Quantity kept for a Food hidden by search, each picked Food's Quantity passed to `onPickSeveral`, no stepper with the Toggle off, in `src/features/entries/picker-sheet.test.tsx`
+- [x] T012 [US2] Playwright: pick two Foods, set one to 2, add, see 2 × and 1 × Entries, in `e2e/pick-several.spec.ts`
 
 ### Implementation
 
-- [ ] T013 [US2] `setQuantity` in `pick-several.ts`
-- [ ] T014 [US2] The stepper on picked rows in `picker-sheet.tsx`, reusing `stepQuantity` and the limits in `domain.ts`
+- [x] T013 [US2] `setQuantity` in `pick-several.ts`
+- [x] T014 [US2] The stepper on picked rows in `picker-sheet.tsx`, reusing `stepQuantity` and the limits in `domain.ts`
 
 **Checkpoint**: `pnpm validate` passes.
 

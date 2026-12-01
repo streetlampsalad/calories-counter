@@ -20,12 +20,19 @@ import { useToggle } from "@/features/toggles/queries";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { shiftDay } from "./days";
+import {
+  formatQuantity,
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+  stepQuantity,
+} from "./domain";
 import { defaultMealTime, type MealTime } from "./meal-time";
 import { MealTimeChips } from "./meal-time-chips";
 import {
   clearPicks,
   isPicked,
   type Picks,
+  setQuantity,
   startPicks,
   togglePick,
 } from "./pick-several";
@@ -42,7 +49,7 @@ type Props = {
   day: string;
   /** The chosen Food, how many Portions of it, and the Meal time (null when none or Toggle off). */
   onPick: (food: Food, quantity: number, mealTime: MealTime | null) => void;
-  /** Several Foods at once (Toggle feature-227): the picked Foods in picking order, and the Meal time. */
+  /** Several Foods at once (Toggle feature-227): the picked Foods, each with its Quantity, in picking order, and the Meal time. */
   onPickSeveral: (picks: Picks, mealTime: MealTime | null) => void;
   onClose: () => void;
 };
@@ -52,12 +59,15 @@ type RowProps = {
   expanded: boolean;
   selecting: boolean;
   picked: boolean;
+  /** The picked Food's Quantity, or null when it is not picked. */
+  quantity: number | null;
   /** Holding and picking only exist while the Toggle is on. */
   canSelect: boolean;
   onOpen: () => void;
   onPickToggle: () => void;
   onStart: () => void;
   onChoose: (quantity: number) => void;
+  onQuantity: (quantity: number) => void;
 };
 
 // One Food in the list: a tap opens its Quantity buttons, or while picking several picks it; a
@@ -67,11 +77,13 @@ function FoodRow({
   expanded,
   selecting,
   picked,
+  quantity,
   canSelect,
   onOpen,
   onPickToggle,
   onStart,
   onChoose,
+  onQuantity,
 }: RowProps) {
   const press = useLongPress({
     onLongPress: selecting ? onPickToggle : onStart,
@@ -118,6 +130,36 @@ function FoodRow({
           </span>
         </button>
       )}
+      {selecting && picked && quantity !== null ? (
+        <fieldset
+          aria-label={`Quantity of ${food.name}`}
+          className="m-0 flex min-w-0 items-center justify-center gap-4 border-0 p-0 pb-3"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            className="size-12 text-xl"
+            aria-label="Less"
+            disabled={quantity <= MIN_QUANTITY}
+            onClick={() => onQuantity(stepQuantity(quantity, -1))}
+          >
+            −
+          </Button>
+          <output className="min-w-24 text-center font-medium text-lg">
+            {formatQuantity(quantity)} {quantity === 1 ? "portion" : "portions"}
+          </output>
+          <Button
+            type="button"
+            variant="outline"
+            className="size-12 text-xl"
+            aria-label="More"
+            disabled={quantity >= MAX_QUANTITY}
+            onClick={() => onQuantity(stepQuantity(quantity, 1))}
+          >
+            +
+          </Button>
+        </fieldset>
+      ) : null}
       {expanded && !selecting ? (
         <div className="pb-4">
           <QuantityPicker onChoose={onChoose} />
@@ -382,6 +424,9 @@ export function FoodPickerSheet({
                     expanded={openId === food.id}
                     selecting={selecting}
                     picked={isPicked(picks, food.id)}
+                    quantity={
+                      picks.find((p) => p.food.id === food.id)?.quantity ?? null
+                    }
                     canSelect={pickSeveralOn}
                     onOpen={() => {
                       setOpenId(openId === food.id ? null : food.id);
@@ -389,6 +434,11 @@ export function FoodPickerSheet({
                     }}
                     onPickToggle={() =>
                       setPicks((current) => togglePick(current, food))
+                    }
+                    onQuantity={(quantity) =>
+                      setPicks((current) =>
+                        setQuantity(current, food.id, quantity),
+                      )
                     }
                     onStart={() => startPicking(food)}
                     onChoose={(quantity) => pick(food, quantity)}

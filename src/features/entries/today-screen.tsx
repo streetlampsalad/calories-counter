@@ -204,7 +204,7 @@ function DayView({ urlDay, today }: { urlDay: string; today: string }) {
     });
   }
 
-  // Every picked Food at once, of 1 Portion each, in one save: all show up, or all come back.
+  // Every picked Food at once, each of its picked Quantity, in one save: all show up, or all come back.
   function logSeveral(picks: Picks, mealTime: MealTime | null) {
     if (picks.length === 0) return;
     haptic("tap");

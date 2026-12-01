@@ -16,10 +16,13 @@ const state = vi.hoisted(() => ({
     | {
         onPickSeveral: (
           picks: {
-            id: string;
-            name: string;
-            portion: string;
-            calories: number;
+            food: {
+              id: string;
+              name: string;
+              portion: string;
+              calories: number;
+            };
+            quantity: number;
           }[],
           mealTime: "lunch" | null,
         ) => void;
@@ -172,9 +175,14 @@ describe("Today: adding several Foods from the picker", () => {
     state.dismiss = vi.fn();
   });
 
-  const addAll = () => {
+  const addAll = (quantities = [1, 1, 1]) => {
     render(<TodayScreen />);
-    act(() => state.pickerProps?.onPickSeveral(foods, "lunch"));
+    act(() =>
+      state.pickerProps?.onPickSeveral(
+        foods.map((food, i) => ({ food, quantity: quantities[i] })),
+        "lunch",
+      ),
+    );
   };
   const added = (): Entry[] => state.addEntries.mock.calls[0][0];
 
@@ -192,6 +200,16 @@ describe("Today: adding several Foods from the picker", () => {
     const times = added().map((e) => Date.parse(e.createdAt));
     expect(times[0]).toBeLessThan(times[1]);
     expect(times[1]).toBeLessThan(times[2]);
+  });
+
+  it("US2.2: each Entry has its picked Food's Quantity", () => {
+    addAll([2, 0.5, 1]);
+
+    expect(added().map((e) => [e.food.id, e.quantity])).toEqual([
+      ["a", 2],
+      ["b", 0.5],
+      ["c", 1],
+    ]);
   });
 
   it("US1.7: the toast says Added 3 foods, and Undo removes them all together", () => {

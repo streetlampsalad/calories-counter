@@ -702,7 +702,13 @@ describe("FoodPickerSheet: picking several Foods", () => {
     await userEvent.click(addButton());
 
     expect(onPickSeveral).toHaveBeenCalledTimes(1);
-    expect(onPickSeveral).toHaveBeenCalledWith([toast, apple], "lunch");
+    expect(onPickSeveral).toHaveBeenCalledWith(
+      [
+        { food: toast, quantity: 1 },
+        { food: apple, quantity: 1 },
+      ],
+      "lunch",
+    );
     expect(onPick).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
@@ -796,6 +802,108 @@ describe("FoodPickerSheet: picking several Foods", () => {
       screen.queryByRole("button", { name: "Add 1½" }),
     ).not.toBeInTheDocument();
     expect(addButton()).toHaveTextContent("Add 1 food");
+  });
+
+  const stepper = (name: string) =>
+    screen.queryByRole("group", { name: `Quantity of ${name}` });
+  const less = (name: string) =>
+    within(stepper(name) as HTMLElement).getByRole("button", { name: "Less" });
+  const more = (name: string) =>
+    within(stepper(name) as HTMLElement).getByRole("button", { name: "More" });
+
+  it("US2.1: a picked row shows Less and More around its Quantity, starting at 1, 44 px or more", async () => {
+    open();
+    await userEvent.click(select());
+    expect(stepper("Apple")).not.toBeInTheDocument();
+
+    await userEvent.click(row(/Apple/));
+
+    expect(stepper("Apple")).toHaveTextContent("1 portion");
+    expect(less("Apple").className).toMatch(/size-12|h-12/);
+    expect(more("Apple").className).toMatch(/size-12|h-12/);
+    expect(stepper("Café latte")).not.toBeInTheDocument();
+    await userEvent.click(more("Apple"));
+    expect(stepper("Apple")).toHaveTextContent("1½");
+    await userEvent.click(less("Apple"));
+    await userEvent.click(less("Apple"));
+    expect(stepper("Apple")).toHaveTextContent("½");
+    expect(row(/Apple/)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("US2.1: Less stops at the minimum and More at the maximum", async () => {
+    open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+
+    await userEvent.click(less("Apple"));
+    expect(less("Apple")).toBeDisabled();
+    for (let i = 0; i < 39; i++) await userEvent.click(more("Apple"));
+    expect(stepper("Apple")).toHaveTextContent("20");
+    expect(more("Apple")).toBeDisabled();
+  });
+
+  it("US2.2: Add N foods passes each picked Food's Quantity", async () => {
+    const { onPickSeveral } = open();
+    await userEvent.click(screen.getByRole("button", { name: "Lunch" }));
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+    await userEvent.click(row(/Sourdough toast/));
+    await userEvent.click(more("Apple"));
+    await userEvent.click(more("Apple"));
+
+    await userEvent.click(addButton());
+
+    expect(onPickSeveral).toHaveBeenCalledWith(
+      [
+        { food: apple, quantity: 2 },
+        { food: toast, quantity: 1 },
+      ],
+      "lunch",
+    );
+  });
+
+  it("US2.3: unpicking and picking a Food again starts it at 1", async () => {
+    open();
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+    await userEvent.click(more("Apple"));
+
+    await userEvent.click(row(/Apple/));
+    expect(stepper("Apple")).not.toBeInTheDocument();
+    await userEvent.click(row(/Apple/));
+
+    expect(stepper("Apple")).toHaveTextContent("1 portion");
+    expect(stepper("Apple")).not.toHaveTextContent("1½");
+  });
+
+  it("US2.4: a Quantity is kept, and used, when the search hides the row", async () => {
+    const { onPickSeveral } = open();
+    await userEvent.click(screen.getByRole("button", { name: "Lunch" }));
+    await userEvent.click(select());
+    await userEvent.click(row(/Apple/));
+    await userEvent.click(more("Apple"));
+    const search = screen.getByRole("searchbox", { name: "Search foods" });
+
+    await userEvent.type(search, "latte");
+    expect(stepper("Apple")).not.toBeInTheDocument();
+    await userEvent.clear(search);
+    expect(stepper("Apple")).toHaveTextContent("1½");
+    await userEvent.type(search, "latte");
+    await userEvent.click(addButton());
+
+    expect(onPickSeveral).toHaveBeenCalledWith(
+      [{ food: apple, quantity: 1.5 }],
+      "lunch",
+    );
+  });
+
+  it("US2.5: with the Toggle off, loading or failed no stepper is shown", async () => {
+    pickSeveralOn.mockReturnValue(false);
+    open();
+
+    await hold(row(/Apple/));
+
+    expect(screen.queryByRole("group", { name: /^Quantity of/ })).toBeNull();
   });
 
   // useToggle is false while loading, after an error and when off, so one case covers all three.
